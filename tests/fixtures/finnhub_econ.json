@@ -1,0 +1,4 @@
+{"economicCalendar": [
+  {"country": "US", "event": "CPI month over month", "time": "2026-11-12T13:30:00Z", "actual": 0.2, "prev": 0.3, "estimate": 0.25, "unit": "%"},
+  {"country": "US", "event": "FOMC Minutes", "time": "2026-12-20T19:00:00Z", "actual": null, "prev": null, "estimate": null, "unit": ""}
+]}

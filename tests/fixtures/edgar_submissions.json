@@ -1,0 +1,16 @@
+{
+  "cik": 320193,
+  "name": "Apple Inc.",
+  "tickers": ["AAPL"],
+  "filings": {
+    "recent": {
+      "accessionNumber": ["0000320193-26-000001", "0000320193-26-000002"],
+      "form": ["10-Q", "8-K"],
+      "filingDate": ["2026-10-30", "2026-11-15"],
+      "acceptanceDateTime": ["2026-10-30T18:01:02.000Z", "2026-11-15T20:01:02.000Z"],
+      "primaryDocument": ["aapl-10q.htm", "aapl-8k.htm"],
+      "reportDate": ["2026-09-27", "2026-11-10"]
+    },
+    "files": []
+  }
+}

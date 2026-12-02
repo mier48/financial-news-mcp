@@ -1,0 +1,20 @@
+services:
+  financial-news-mcp:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      MCP_TRANSPORT: http
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: 8000
+      MCP_AUTH_ENABLED: "false"
+      METRICS_ENABLED: "false"
+      MCP_ALLOWED_HOSTS: "localhost:*,127.0.0.1:*"
+      # Claves de proveedor: definir en .env (ver .env.example)
+      FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
+      FRED_API_KEY: ${FRED_API_KEY:-}
+      NEWS_SEC_USER_AGENT: ${NEWS_SEC_USER_AGENT:-}
+    # En producción el reverse proxy termina TLS y no expone /metrics.
+    read_only: true
+    security_opt:
+      - no-new-privileges:true

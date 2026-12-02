@@ -1,0 +1,45 @@
+[
+  {
+    "category": "general",
+    "datetime": 1795608000,
+    "headline": "Apple beats earnings expectations",
+    "id": 7001,
+    "image": "",
+    "related": "AAPL",
+    "source": "Reuters",
+    "summary": "(Reuters) Apple Inc. reported profits above estimates.",
+    "url": "https://news.example.com/apple-beats?utm_source=feed"
+  },
+  {
+    "category": "general",
+    "datetime": 1795608000,
+    "headline": "Apple beats earnings expectations",
+    "id": 7002,
+    "image": "",
+    "related": "AAPL",
+    "source": "LocalPaper",
+    "summary": "Apple Inc. reported profits above estimates.",
+    "url": "https://news2.example.com/apple-beats-copy"
+  },
+  {
+    "category": "general",
+    "headline": "Undated item no datetime",
+    "id": 7003,
+    "image": "",
+    "related": "",
+    "source": "Blog",
+    "summary": "No timestamp.",
+    "url": "https://blog.example.com/undated"
+  },
+  {
+    "category": "general",
+    "datetime": 1795608000,
+    "headline": "Malicious",
+    "id": 7004,
+    "image": "",
+    "related": "",
+    "source": "Evil",
+    "summary": "javascript scheme",
+    "url": "javascript:alert(1)"
+  }
+]

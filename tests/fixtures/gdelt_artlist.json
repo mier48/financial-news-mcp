@@ -1,0 +1,24 @@
+{
+  "articles": [
+    {
+      "url": "https://intl.example.com/fed-rates",
+      "url_mobile": "",
+      "title": "Federal Reserve holds rates steady",
+      "seendate": "20261128T120000Z",
+      "socialimage": "",
+      "domain": "intl.example.com",
+      "language": "English",
+      "sourcecountry": "United States"
+    },
+    {
+      "url": "https://es.example.com/ecb",
+      "url_mobile": "",
+      "title": "El BCE mantiene tipos",
+      "seendate": "20261128T130000Z",
+      "socialimage": "",
+      "domain": "es.example.com",
+      "language": "Spanish",
+      "sourcecountry": "Spain"
+    }
+  ]
+}

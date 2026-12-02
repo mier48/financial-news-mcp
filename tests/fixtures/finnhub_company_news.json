@@ -1,0 +1,13 @@
+[
+  {
+    "category": "company news",
+    "datetime": 1795608000,
+    "headline": "Apple Inc. launches new chip",
+    "id": 8001,
+    "image": "",
+    "related": "AAPL",
+    "source": "Bloomberg",
+    "summary": "Apple Inc. announced silicon.",
+    "url": "https://bloomberg.example.com/aapl-chip"
+  }
+]
