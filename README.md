@@ -52,7 +52,7 @@ Referencia completa en [docs/tools.md](docs/tools.md). `news_get_article`,
 leen un índice en memoria alimentado por las tools de listado (TTL 24 h,
 reinicia con el proceso).
 
-**P0**
+### P0 — titulares, búsqueda, empresa y filings
 
 | Herramienta | Descripción | Entradas clave |
 |---|---|---|
@@ -62,7 +62,7 @@ reinicia con el proceso).
 | `news_get_article` | Artículo por id del índice. | `article_id` |
 | `news_get_company_filings` | Filings EDGAR por CIK o ticker (`filings.recent` + archivos). | `issuer_id`, `start`, `end`, `form_types[]?` |
 
-**P1**
+### P1 — sector, geopolítica, calendario, bancos centrales y macro
 
 | Herramienta | Descripción | Entradas clave |
 |---|---|---|
@@ -72,7 +72,7 @@ reinicia con el proceso).
 | `news_get_central_bank_updates` | RSS oficiales ECB y Fed, clasificados por tipo. | `institutions`, `start`, `end` |
 | `news_get_macro_series` | Observaciones FRED; `vintage_date` → ALFRED point-in-time. | `series_id`, `start`, `end`, `vintage_date?` |
 
-**P2**
+### P2 — clusters, sentimiento y activos relacionados
 
 | Herramienta | Descripción | Entradas clave |
 |---|---|---|

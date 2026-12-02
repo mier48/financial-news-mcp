@@ -3,7 +3,7 @@
 Todos los endpoints usados y su documentación oficial. Ninguna URL devuelta
 incluye claves (se sanea con `sanitize_url`).
 
-## Finnhub — https://finnhub.io/docs/api
+## Finnhub — <https://finnhub.io/docs/api>
 
 Base `https://finnhub.io/api/v1`, clave por cabecera `X-Finnhub-Token`.
 
@@ -18,7 +18,7 @@ Limitaciones: `company-news` solo cubre símbolos estadounidenses (MICs no-US �
 plan (403 → `coverage.unsupported`, no error). Finnhub no ofrece búsqueda
 libre de noticias → `news_search` usa solo GDELT.
 
-## SEC EDGAR — https://www.sec.gov/search-filings/edgar-application-programming-interfaces
+## SEC EDGAR — <https://www.sec.gov/search-filings/edgar-application-programming-interfaces>
 
 Requiere `NEWS_SEC_USER_AGENT` con contacto real (fair access ≤ 10 req/s;
 límite interno 540 req/min).
@@ -32,7 +32,7 @@ límite interno 540 req/min).
 (`https://www.sec.gov/Archives/edgar/data/{cik}/{accession-sin-guiones}/{primaryDoc}`);
 `available_at` = `acceptanceDateTime`.
 
-## GDELT DOC 2.0 — https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/
+## GDELT DOC 2.0 — <https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/>
 
 `GET https://api.gdeltproject.org/api/v2/doc/doc` con `mode=artlist`,
 `format=json`, `startdatetime`/`enddatetime` (yyyyMMddHHmmss UTC),
@@ -43,7 +43,7 @@ Semántica: `seendate` es **tiempo de indexación de GDELT**, no de
 publicación → los artículos llevan `published_at=null` y `first_seen_at` con
 el seendate; se excluyen de `news_get_latest` (`undated_excluded`).
 
-## FRED/ALFRED — https://fred.stlouisfed.org/docs/api/fred/
+## FRED/ALFRED — <https://fred.stlouisfed.org/docs/api/fred/>
 
 Base `https://api.stlouisfed.org/fred`, `api_key` + `file_type=json`.
 
@@ -58,10 +58,10 @@ otros países → `coverage.unsupported`.
 
 ## RSS de bancos centrales (oficiales, parseados con defusedxml)
 
-- ECB (https://www.ecb.europa.eu/home/html/rss.en.html):
+- ECB (<https://www.ecb.europa.eu/home/html/rss.en.html>):
   `/rss/press.html`, `/rss/statpress.html`, `/rss/blog.html` — clasificados
   como `press_release`, o `monetary_policy_decision`/`speech` por título.
-- Federal Reserve (https://www.federalreserve.gov/feeds/feeds.htm):
+- Federal Reserve (<https://www.federalreserve.gov/feeds/feeds.htm>):
   `/feeds/press_all.xml` (press_release), `/feeds/press_monetary.xml`
   (monetary_policy_decision), `/feeds/speeches.xml` (speech).
 
