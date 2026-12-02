@@ -6,92 +6,94 @@
   </picture>
 </p>
 
+<p align="center"><strong>English</strong> · <a href="README.es.md">Español</a></p>
+
 <p align="center">
-  Servidor MCP de noticias financieras: titulares, noticias de empresa, filings SEC,<br>
-  calendario económico, comunicados de bancos centrales y series macro.<br>
-  Contenido saneado, deduplicado y con procedencia explícita.
+  Financial news MCP server: headlines, company news, SEC filings,<br>
+  economic calendar, central bank releases and macro series.<br>
+  Sanitized, deduplicated content with explicit provenance.
 </p>
 
 <p align="center">
   <a href="https://github.com/mier48/financial-news-mcp/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/mier48/financial-news-mcp/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Python" src="https://img.shields.io/badge/Python-3.12%2B-B45309?style=flat-square&labelColor=3B3F45">
   <img alt="MCP SDK" src="https://img.shields.io/badge/MCP%20SDK-2.3.0-B45309?style=flat-square&labelColor=3B3F45">
-  <img alt="Transporte" src="https://img.shields.io/badge/Transporte-Streamable%20HTTP%20%C2%B7%20stdio-B45309?style=flat-square&labelColor=3B3F45">
+  <img alt="Transport" src="https://img.shields.io/badge/Transport-Streamable%20HTTP%20%C2%B7%20stdio-B45309?style=flat-square&labelColor=3B3F45">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-slim%20multi--stage-B45309?style=flat-square&labelColor=3B3F45">
-  <img alt="Tipos" src="https://img.shields.io/badge/pyright-strict-B45309?style=flat-square&labelColor=3B3F45">
+  <img alt="Types" src="https://img.shields.io/badge/pyright-strict-B45309?style=flat-square&labelColor=3B3F45">
 </p>
 
 <p align="center">
-  <a href="#inicio-rápido">Inicio rápido</a> ·
-  <a href="#herramientas">Herramientas</a> ·
-  <a href="#arquitectura">Arquitectura</a> ·
-  <a href="#contrato-de-respuesta">Contrato</a> ·
-  <a href="#configuración">Configuración</a> ·
-  <a href="#seguridad-y-operación">Seguridad</a> ·
-  <a href="#documentación">Documentación</a>
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#tools">Tools</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#response-contract">Contract</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#security-and-operations">Security</a> ·
+  <a href="#documentation">Documentation</a>
 </p>
 
 ---
 
-## Principios
+## Principles
 
-| Principio | Consecuencia en el código |
+| Principle | Consequence in the code |
 |---|---|
-| Contenido no confiable | Todo texto de artículos es data inerte (`untrusted_content: true`): saneado con `html.parser`, sin scripts/atributos/control/zero-width, título ≤300 y excerpt ≤500 chars. Nunca llega a instrucciones ni logs. |
-| URLs canónicas | Solo http(s); sin `utm_*`, `fbclid`, `gclid`, `ref`…; `javascript:`/`data:` → artículo descartado con warning. |
-| Sin corroboración falsa | Dedup por id/URL/título en 48 h agrupa en clusters conservando todas las fuentes; copias sindicadas de la misma agencia no cuentan como independientes. |
-| Evidencia, no adivinación | Entidades marcadas `provider_tagged` / `explicit_mention` / `low_confidence`; homónimos → `HOMONYM_RISK`. Nunca asignación fuzzy de tickers. |
-| Fechas honestas | `seendate` de GDELT es indexación, no publicación (`published_at=null`); los indatados se excluyen de `news_get_latest` (`undated_excluded`). |
-| Parcial explícito | Si un proveedor falla → `status="partial"` con `coverage.providers_failed`; nunca "sin noticias" cuando una fuente falló. |
+| Untrusted content | All article text is inert data (`untrusted_content: true`): sanitized with `html.parser`, no scripts/attributes/control/zero-width characters, title ≤300 and excerpt ≤500 chars. It never reaches instructions or logs. |
+| Canonical URLs | http(s) only; no `utm_*`, `fbclid`, `gclid`, `ref`…; `javascript:`/`data:` → article dropped with a warning. |
+| No false corroboration | Dedup by id/URL/title within 48 h groups clusters preserving all sources; syndicated copies of the same agency do not count as independent. |
+| Evidence, not guessing | Entities tagged `provider_tagged` / `explicit_mention` / `low_confidence`; homonyms → `HOMONYM_RISK`. Never fuzzy ticker assignment. |
+| Honest dates | GDELT `seendate` is indexing time, not publication (`published_at=null`); undated items are excluded from `news_get_latest` (`undated_excluded`). |
+| Explicit partial | If a provider fails → `status="partial"` with `coverage.providers_failed`; never "no news" when a source failed. |
 
-## Herramientas
+## Tools
 
-Las 13 herramientas son `readOnlyHint`, `idempotentHint` y `openWorldHint`.
-Referencia completa en [docs/tools.md](docs/tools.md). `news_get_article`,
-`news_get_event_cluster`, `news_get_news_sentiment` y `news_get_related_assets`
-leen un índice en memoria alimentado por las tools de listado (TTL 24 h,
-reinicia con el proceso).
+All 13 tools are `readOnlyHint`, `idempotentHint` and `openWorldHint`.
+Full reference in [docs/tools.md](docs/tools.md) (Spanish). `news_get_article`,
+`news_get_event_cluster`, `news_get_news_sentiment` and `news_get_related_assets`
+read an in-memory index fed by the listing tools (TTL 24 h, resets with the
+process).
 
-### P0 — titulares, búsqueda, empresa y filings
+### P0 — headlines, search, company and filings
 
-| Herramienta | Descripción | Entradas clave |
+| Tool | Description | Key inputs |
 |---|---|---|
-| `news_get_latest` | Titulares recientes (Finnhub + GDELT si hay topics). | `since`, `until?`, `topics[]?`, `languages[]?`, `limit`, `cursor` |
-| `news_search` | Búsqueda libre GDELT (`date`/`relevance`). | `query`, `start`, `end`, `source_types[]?`, `languages[]?`, `sort?` |
-| `news_get_company_news` | Finnhub company-news (US) + GDELT por nombre, con evidencia de asociación. | `company_name`, `instrument_id?`, `symbol?`, `start`, `end` |
-| `news_get_article` | Artículo por id del índice. | `article_id` |
-| `news_get_company_filings` | Filings EDGAR por CIK o ticker (`filings.recent` + archivos). | `issuer_id`, `start`, `end`, `form_types[]?` |
+| `news_get_latest` | Recent headlines (Finnhub + GDELT when topics given). | `since`, `until?`, `topics[]?`, `languages[]?`, `limit`, `cursor` |
+| `news_search` | Free GDELT search (`date`/`relevance`). | `query`, `start`, `end`, `source_types[]?`, `languages[]?`, `sort?` |
+| `news_get_company_news` | Finnhub company-news (US) + GDELT by name, with association evidence. | `company_name`, `instrument_id?`, `symbol?`, `start`, `end` |
+| `news_get_article` | Article by index id. | `article_id` |
+| `news_get_company_filings` | EDGAR filings by CIK or ticker (`filings.recent` + files). | `issuer_id`, `start`, `end`, `form_types[]?` |
 
-### P1 — sector, geopolítica, calendario, bancos centrales y macro
+### P1 — sector, geopolitics, calendar, central banks and macro
 
-| Herramienta | Descripción | Entradas clave |
+| Tool | Description | Key inputs |
 |---|---|---|
-| `news_get_sector_news` | Sector GICS → query GDELT allowlist + `sourcecountry`. | `sector`, `region?`, `start`, `end` |
-| `news_get_geopolitical_news` | Temas allowlist (conflict, sanctions, elections…) + países. | `topics[]?`, `countries[]?`, `start`, `end` |
-| `news_get_economic_calendar` | FRED releases/dates (+ Finnhub si con derecho). | `start`, `end`, `countries[]?`, `indicators[]?` |
-| `news_get_central_bank_updates` | RSS oficiales ECB y Fed, clasificados por tipo. | `institutions`, `start`, `end` |
-| `news_get_macro_series` | Observaciones FRED; `vintage_date` → ALFRED point-in-time. | `series_id`, `start`, `end`, `vintage_date?` |
+| `news_get_sector_news` | GICS sector → allowlisted GDELT query + `sourcecountry`. | `sector`, `region?`, `start`, `end` |
+| `news_get_geopolitical_news` | Allowlisted themes (conflict, sanctions, elections…) + countries. | `topics[]?`, `countries[]?`, `start`, `end` |
+| `news_get_economic_calendar` | FRED releases/dates (+ Finnhub if entitled). | `start`, `end`, `countries[]?`, `indicators[]?` |
+| `news_get_central_bank_updates` | Official ECB and Fed RSS feeds, classified by type. | `institutions`, `start`, `end` |
+| `news_get_macro_series` | FRED observations; `vintage_date` → ALFRED point-in-time. | `series_id`, `start`, `end`, `vintage_date?` |
 
-### P2 — clusters, sentimiento y activos relacionados
+### P2 — clusters, sentiment and related assets
 
-| Herramienta | Descripción | Entradas clave |
+| Tool | Description | Key inputs |
 |---|---|---|
-| `news_get_event_cluster` | Cluster con `sources_count` e `independent_sources`. | `cluster_id` |
-| `news_get_news_sentiment` | Léxico local `lexicon-fin/1.0`, `confidence=null`. | `article_ids`, `target_entity` |
-| `news_get_related_assets` | Activos explícitos; `inferred: []` (sin inferencia). | `article_id` XOR `cluster_id` |
+| `news_get_event_cluster` | Cluster with `sources_count` and `independent_sources`. | `cluster_id` |
+| `news_get_news_sentiment` | Local lexicon `lexicon-fin/1.0`, `confidence=null`. | `article_ids`, `target_entity` |
+| `news_get_related_assets` | Explicit assets; `inferred: []` (no inference). | `article_id` XOR `cluster_id` |
 
-## Arquitectura
+## Architecture
 
 ```mermaid
 flowchart LR
-    Client -->|JSON-RPC /mcp o stdio| Server[MCPServer]
-    Server --> Wrap[tool wrapper<br/>rate limit · semáforo · métricas]
+    Client -->|JSON-RPC /mcp or stdio| Server[MCPServer]
+    Server --> Wrap[tool wrapper<br/>rate limit · semaphore · metrics]
     Wrap --> Svc[NewsService]
     Svc --> Norm[ArticleNormalizer<br/>+ sanitizer]
-    Svc --> Dedup[DeduplicationEngine<br/>clusters 48h]
-    Svc --> Ent[EntityResolver<br/>evidencia de asociación]
+    Svc --> Dedup[DeduplicationEngine<br/>48h clusters]
+    Svc --> Ent[EntityResolver<br/>association evidence]
     Svc --> Idx[ArticleIndex<br/>TTL 24h · 10k]
-    Svc --> P[Proveedores]
+    Svc --> P[Providers]
     P --> FH[Finnhub]
     P --> GD[GDELT artlist]
     P --> SEC[SEC EDGAR]
@@ -101,12 +103,12 @@ flowchart LR
     Svc --> Sen[sentiment lexicon-fin/1.0]
 ```
 
-Cada adaptador declara capacidades explícitas; el servicio consulta varios,
-marca la cobertura por proveedor (`queried`/`failed`/`unsupported`) y une la
-respuesta ya deduplicada e indexada. Toda la salida pasa por el normalizador
-con saneado antes de tocar el sobre.
+Each adapter declares explicit capabilities; the service queries several of
+them, records per-provider coverage (`queried`/`failed`/`unsupported`) and
+merges the already deduplicated, indexed response. All output goes through
+the normalizer with sanitization before reaching the envelope.
 
-## Contrato de respuesta
+## Response contract
 
 ```json
 {
@@ -123,34 +125,34 @@ con saneado antes de tocar el sobre.
 ```
 
 <details>
-<summary>Códigos de error</summary>
+<summary>Error codes</summary>
 
 `INVALID_INPUT` · `NOT_FOUND` · `AMBIGUOUS_INSTRUMENT` · `DATA_NOT_ENTITLED` ·
 `RATE_LIMITED` · `UPSTREAM_UNAVAILABLE` · `STALE_DATA` · `INSUFFICIENT_DATA` ·
 `COMPUTATION_LIMIT` · `INFEASIBLE_CONSTRAINTS` · `UNAUTHORIZED` ·
-`INTERNAL_ERROR` (inesperados; añadido al listado del spec, ver
+`INTERNAL_ERROR` (unexpected; added to the spec list, see
 [docs/decisions.md](docs/decisions.md)).
 
 </details>
 
-## Inicio rápido
+## Quick start
 
 ```bash
 uv sync
 uv run financial-news-mcp                # stdio
-# o: uv run python -m financial_news
+# or: uv run python -m financial_news
 ```
 
 ```bash
 MCP_TRANSPORT=http uv run financial-news-mcp
-# MCP en http://127.0.0.1:8000/mcp · salud en /health/live y /health/ready
+# MCP at http://127.0.0.1:8000/mcp · health at /health/live and /health/ready
 ```
 
 ```bash
 docker build -t financial-news-mcp .
 docker run --rm -p 8000:8000 \
-  -e NEWS_SEC_USER_AGENT="TuApp contacto@tudominio.com" financial-news-mcp
-# o: docker compose up --build
+  -e NEWS_SEC_USER_AGENT="YourApp contact@yourdomain.com" financial-news-mcp
+# or: docker compose up --build
 ```
 
 ```bash
@@ -158,128 +160,128 @@ npx @modelcontextprotocol/inspector uv run financial-news-mcp
 ```
 
 > [!IMPORTANT]
-> `/health/ready` devuelve 503 si `NEWS_SEC_USER_AGENT` sigue conteniendo el
-> contacto de ejemplo, o si no hay ningún proveedor usable
-> (`FINNHUB_API_KEY` ausente y `NEWS_GDELT_ENABLED=false`). La falta de
-> `FRED_API_KEY` solo degrada macro/calendario.
+> `/health/ready` returns 503 if `NEWS_SEC_USER_AGENT` still contains the
+> example contact, or if no provider is usable (`FINNHUB_API_KEY` absent and
+> `NEWS_GDELT_ENABLED=false`). A missing `FRED_API_KEY` only degrades
+> macro/calendar.
 
-## Configuración
+## Configuration
 
-Copia `.env.example` a `.env`. Esenciales:
+Copy `.env.example` to `.env`. Essentials:
 
-| Variable | Defecto | Descripción |
+| Variable | Default | Description |
 |---|---|---|
-| `NEWS_SEC_USER_AGENT` | ejemplo | Contacto real exigido por la SEC (≤10 req/s) |
-| `FINNHUB_API_KEY` | — | Latest/company news + calendario económico |
-| `FRED_API_KEY` | — | Series macro y calendario (degrada si falta) |
-| `NEWS_GDELT_ENABLED` | `true` | GDELT no requiere clave |
-| `NEWS_ALLOWED_LANGUAGES` | `en,es` | Allowlist ISO-639-1 |
+| `NEWS_SEC_USER_AGENT` | example | Real contact required by the SEC (≤10 req/s) |
+| `FINNHUB_API_KEY` | — | Latest/company news + economic calendar |
+| `FRED_API_KEY` | — | Macro series and calendar (degrades if absent) |
+| `NEWS_GDELT_ENABLED` | `true` | GDELT needs no key |
+| `NEWS_ALLOWED_LANGUAGES` | `en,es` | ISO-639-1 allowlist |
 
 <details>
-<summary>Tabla completa de variables</summary>
+<summary>Full variable table</summary>
 
-| Variable | Defecto | Descripción |
+| Variable | Default | Description |
 |---|---|---|
 | `APP_ENV` | `development` | `development` \| `test` \| `production` |
-| `MCP_TRANSPORT` | `stdio` | Transporte MCP |
-| `MCP_HOST` / `MCP_PORT` | `127.0.0.1` / `8000` | Bind HTTP |
-| `MCP_ALLOWED_HOSTS` / `MCP_ALLOWED_ORIGINS` | — | Protección DNS rebinding / Origin |
-| `MCP_MAX_REQUEST_BYTES` | `1048576` | Tamaño máximo de petición |
-| `MCP_AUTH_ENABLED` | `false` | Verificación JWT (oblig. en producción) |
-| `OAUTH_ISSUER_URL` / `OAUTH_JWKS_URL` / `OAUTH_AUDIENCE` | — | Emisor, JWKS y audiencia |
-| `MCP_RESOURCE_URL` | — | URL del resource server |
-| `RATE_LIMIT_PER_MINUTE` | `60` | Límite por identidad |
-| `MAX_CONCURRENT_TOOL_CALLS` | `8` | Semáforo global |
-| `METRICS_ENABLED` | `false` | Expone `/metrics` |
-| `LOG_LEVEL` | `INFO` | Nivel de logs JSON |
-| `FINNHUB_API_KEY` | — | Clave Finnhub |
-| `FRED_API_KEY` | — | Clave FRED |
-| `NEWS_GDELT_ENABLED` | `true` | Activa GDELT |
-| `NEWS_SEC_USER_AGENT` | ejemplo | Contacto real (fair access SEC) |
-| `NEWS_REQUEST_TIMEOUT_SECONDS` | `10` | Timeout por petición |
-| `NEWS_FINNHUB_RATE_LIMIT_PER_MINUTE` | `50` | Bucket Finnhub |
+| `MCP_TRANSPORT` | `stdio` | MCP transport |
+| `MCP_HOST` / `MCP_PORT` | `127.0.0.1` / `8000` | HTTP bind |
+| `MCP_ALLOWED_HOSTS` / `MCP_ALLOWED_ORIGINS` | — | DNS rebinding / Origin protection |
+| `MCP_MAX_REQUEST_BYTES` | `1048576` | Maximum request size |
+| `MCP_AUTH_ENABLED` | `false` | JWT verification (required in production) |
+| `OAUTH_ISSUER_URL` / `OAUTH_JWKS_URL` / `OAUTH_AUDIENCE` | — | Issuer, JWKS and audience |
+| `MCP_RESOURCE_URL` | — | Resource server URL |
+| `RATE_LIMIT_PER_MINUTE` | `60` | Per-identity limit |
+| `MAX_CONCURRENT_TOOL_CALLS` | `8` | Global semaphore |
+| `METRICS_ENABLED` | `false` | Exposes `/metrics` |
+| `LOG_LEVEL` | `INFO` | JSON log level |
+| `FINNHUB_API_KEY` | — | Finnhub key |
+| `FRED_API_KEY` | — | FRED key |
+| `NEWS_GDELT_ENABLED` | `true` | Enables GDELT |
+| `NEWS_SEC_USER_AGENT` | example | Real contact (SEC fair access) |
+| `NEWS_REQUEST_TIMEOUT_SECONDS` | `10` | Per-request timeout |
+| `NEWS_FINNHUB_RATE_LIMIT_PER_MINUTE` | `50` | Finnhub bucket |
 | `NEWS_SEC_RATE_LIMIT_PER_MINUTE` | `540` | < 10 req/s (fair access) |
-| `NEWS_GDELT_RATE_LIMIT_PER_MINUTE` | `30` | Bucket GDELT |
-| `NEWS_FRED_RATE_LIMIT_PER_MINUTE` | `60` | Bucket FRED |
-| `NEWS_ECB_RATE_LIMIT_PER_MINUTE` | `30` | Bucket ECB |
-| `NEWS_FED_RATE_LIMIT_PER_MINUTE` | `30` | Bucket Fed |
-| `NEWS_PROVIDER_MAX_RETRIES` | `3` | Retries con jitter |
-| `NEWS_CIRCUIT_BREAKER_FAILURES` | `5` | Fallos que abren el breaker |
-| `NEWS_CIRCUIT_BREAKER_COOLDOWN_SECONDS` | `60` | Enfriamiento del breaker |
-| `NEWS_MAX_RESPONSE_BYTES` | `20971520` | Límite de respuesta |
-| `NEWS_MAX_RESULTS` | `100` | Límite máximo por página |
-| `NEWS_DEFAULT_RESULTS` | `50` | Límite por defecto |
-| `NEWS_LOOKBACK_DAYS` | `30` | Ventana general |
-| `NEWS_FILINGS_LOOKBACK_DAYS` | `90` | Ventana de filings |
-| `NEWS_ALLOWED_LANGUAGES` | `en,es` | Allowlist de idiomas |
-| `NEWS_ARTICLE_INDEX_MAX` | `10000` | Entradas del índice |
-| `NEWS_ARTICLE_INDEX_TTL_HOURS` | `24` | TTL del índice |
-| `NEWS_EXCERPT_MAX_CHARS` | `500` | Tope de excerpt |
-| `NEWS_TITLE_MAX_CHARS` | `300` | Tope de título |
-| `NEWS_CACHE_ENABLED` | `false` | Activa caché |
-| `NEWS_REDIS_URL` | — | Backend Redis (si no, memoria) |
-| `NEWS_TTL_ARTICLE_SECONDS` | `120` | TTL de artículos |
-| `NEWS_TTL_CALENDAR_SECONDS` | `900` | TTL de calendario |
-| `NEWS_TTL_CIK_MAP_SECONDS` | `86400` | TTL del mapa ticker→CIK |
-| `NEWS_TTL_MACRO_SECONDS` | `86400` | TTL de series macro |
-| `NEWS_TTL_RSS_SECONDS` | `300` | TTL de feeds RSS |
-| `NEWS_DATABASE_URL` | — | Reservada (P1, sin uso en MVP) |
+| `NEWS_GDELT_RATE_LIMIT_PER_MINUTE` | `30` | GDELT bucket |
+| `NEWS_FRED_RATE_LIMIT_PER_MINUTE` | `60` | FRED bucket |
+| `NEWS_ECB_RATE_LIMIT_PER_MINUTE` | `30` | ECB bucket |
+| `NEWS_FED_RATE_LIMIT_PER_MINUTE` | `30` | Fed bucket |
+| `NEWS_PROVIDER_MAX_RETRIES` | `3` | Retries with jitter |
+| `NEWS_CIRCUIT_BREAKER_FAILURES` | `5` | Failures that open the breaker |
+| `NEWS_CIRCUIT_BREAKER_COOLDOWN_SECONDS` | `60` | Breaker cooldown |
+| `NEWS_MAX_RESPONSE_BYTES` | `20971520` | Response cap |
+| `NEWS_MAX_RESULTS` | `100` | Maximum per-page limit |
+| `NEWS_DEFAULT_RESULTS` | `50` | Default limit |
+| `NEWS_LOOKBACK_DAYS` | `30` | General window |
+| `NEWS_FILINGS_LOOKBACK_DAYS` | `90` | Filings window |
+| `NEWS_ALLOWED_LANGUAGES` | `en,es` | Language allowlist |
+| `NEWS_ARTICLE_INDEX_MAX` | `10000` | Index entries |
+| `NEWS_ARTICLE_INDEX_TTL_HOURS` | `24` | Index TTL |
+| `NEWS_EXCERPT_MAX_CHARS` | `500` | Excerpt cap |
+| `NEWS_TITLE_MAX_CHARS` | `300` | Title cap |
+| `NEWS_CACHE_ENABLED` | `false` | Enables cache |
+| `NEWS_REDIS_URL` | — | Redis backend (memory otherwise) |
+| `NEWS_TTL_ARTICLE_SECONDS` | `120` | Articles TTL |
+| `NEWS_TTL_CALENDAR_SECONDS` | `900` | Calendar TTL |
+| `NEWS_TTL_CIK_MAP_SECONDS` | `86400` | ticker→CIK map TTL |
+| `NEWS_TTL_MACRO_SECONDS` | `86400` | Macro series TTL |
+| `NEWS_TTL_RSS_SECONDS` | `300` | RSS feeds TTL |
+| `NEWS_DATABASE_URL` | — | Reserved (P1, unused in the MVP) |
 
 </details>
 
-## Seguridad y operación
+## Security and operations
 
-- **OAuth 2.0 resource server**: JWT RS256/ES256 vía JWKS; scope `news:read`.
-- **Transport security**: `MCP_ALLOWED_HOSTS` (ej. `localhost:*,127.0.0.1:*`);
-  en producción con HTTP es obligatorio.
-- **Saneado anti-inyección**: texto extraído con `html.parser`, sin fetch de
-  páginas ni texto completo; `javascript:`/`data:` rechazados; XML solo vía
-  `defusedxml` (XXE seguro por defecto).
-- **HTTP saliente endurecido**: host allowlist, sin auto-redirects, límite de
-  bytes, bucket + semáforo por proveedor, circuit breaker, retries con jitter;
-  claves eliminadas de `source_url` y nunca registradas.
-- **Salud**: `/health/live`, `/health/ready` (503 si UA de ejemplo o sin
-  proveedor usable; reporta proveedores degradados), `/metrics` opcional.
+- **OAuth 2.0 resource server**: RS256/ES256 JWT via JWKS; scope `news:read`.
+- **Transport security**: `MCP_ALLOWED_HOSTS` (e.g. `localhost:*,127.0.0.1:*`);
+  mandatory in production with HTTP.
+- **Anti-injection sanitization**: text extracted with `html.parser`; no page
+  fetching and no full text; `javascript:`/`data:` rejected; XML only via
+  `defusedxml` (XXE-safe by default).
+- **Hardened outbound HTTP**: host allowlist, no auto-redirects, byte cap,
+  per-provider bucket + semaphore, circuit breaker, retries with jitter;
+  keys stripped from `source_url` and never logged.
+- **Health**: `/health/live`, `/health/ready` (503 on example UA or no usable
+  provider; reports degraded providers), optional `/metrics`.
 
-## Calidad
+## Quality
 
 ```bash
 uv run ruff check . && uv run ruff format --check .
-uv run pyright          # strict, 0 errores
-uv run pytest           # unit + integración (respx) + contract; live con RUN_LIVE_TESTS=1
+uv run pyright          # strict, 0 errors
+uv run pytest           # unit + integration (respx) + contract; live with RUN_LIVE_TESTS=1
 uv run pip-audit
 ```
 
-CI (`.github/workflows/ci.yml`): ruff, format, pyright, pytest y
-`docker build` en cada push/PR.
+CI (`.github/workflows/ci.yml`): ruff, format, pyright, pytest and
+`docker build` on every push/PR.
 
-## Alcance y limitaciones
+## Scope and limitations
 
-- Índice en memoria del proceso (TTL 24 h): `first_seen_at` reinicia con el
-  proceso y no se comparte entre réplicas; PostgreSQL/FTS queda diferido (P1).
-- Benzinga no implementado (sin contrato); CNMV no tiene API pública para ello
-  y el spec prohíbe scraping.
-- Finnhub solo US para `company-news`; el calendario económico cubre US
-  (FRED) — otros países se reportan como `unsupported`.
-- Sentimiento: `confidence` siempre `null` (no calibrado); solo headline +
-  excerpt, sin causalidad ni impacto en precio.
-- **ChatGPT**: soporte MCP completo en planes Business/Enterprise (Pro
-  permite conectores de lectura); endpoint HTTPS con OAuth tras proxy TLS.
-- Solo se devuelven títulos, metadatos y excerpts con el URL original — nunca
-  texto completo. Nada de lo devuelto constituye asesoramiento de inversión.
+- In-memory per-process index (TTL 24 h): `first_seen_at` resets with the
+  process and is not shared across replicas; PostgreSQL/FTS is deferred (P1).
+- Benzinga not implemented (no contract); CNMV has no public API for this and
+  the spec forbids scraping.
+- Finnhub is US-only for `company-news`; the economic calendar covers the US
+  (FRED) — other countries are reported as `unsupported`.
+- Sentiment: `confidence` is always `null` (not calibrated); headline +
+  excerpt only, no causality or price impact.
+- **ChatGPT**: full MCP support on Business/Enterprise plans (Pro allows
+  read-only connectors); HTTPS endpoint with OAuth behind a TLS proxy.
+- Only titles, metadata and excerpts are returned with the original URL —
+  never full text. Nothing returned constitutes investment advice.
 
-## Documentación
+## Documentation
 
-- [docs/tools.md](docs/tools.md) — referencia de las 13 herramientas
-- [docs/data-providers.md](docs/data-providers.md) — endpoints, doc oficial y licencias
-- [docs/decisions.md](docs/decisions.md) — desviaciones y convenciones
+- [docs/tools.md](docs/tools.md) — 13-tool reference (Spanish)
+- [docs/data-providers.md](docs/data-providers.md) — endpoints, official docs and licensing (Spanish)
+- [docs/decisions.md](docs/decisions.md) — deviations and conventions (Spanish)
 
 ---
 
 ## Financial Intelligence MCP
 
-| Repositorio | Rol |
+| Repository | Role |
 |---|---|
-| **financial-news-mcp** (este) | Noticias, filings y macro |
-| [portfolio-intelligence-mcp](https://github.com/mier48/portfolio-intelligence-mcp) | Análisis cuantitativo de carteras |
-| [market-intelligence-mcp](https://github.com/mier48/market-intelligence-mcp) | Datos de mercado con procedencia |
+| **financial-news-mcp** (this one) | News, filings and macro |
+| [portfolio-intelligence-mcp](https://github.com/mier48/portfolio-intelligence-mcp) | Quantitative portfolio analysis |
+| [market-intelligence-mcp](https://github.com/mier48/market-intelligence-mcp) | Market data with provenance |
