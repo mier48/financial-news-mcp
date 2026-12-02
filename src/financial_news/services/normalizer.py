@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from financial_news.models.domain import NewsArticle, NewsEntity, SourceType
+from financial_news.providers.gdelt import LANGUAGE_NAMES
 from financial_news.providers.rss import RssItem
 from financial_news.services.sanitize import (
     canonicalize_url,
@@ -41,20 +42,7 @@ PUBLISHER_TYPES: dict[str, SourceType] = {
 
 # GDELT returns full language names; keep articles comparable to the
 # ISO-639-1 `languages` filter by mapping the common ones back.
-_GDELT_LANG_TO_ISO: dict[str, str] = {
-    "english": "en",
-    "spanish": "es",
-    "french": "fr",
-    "german": "de",
-    "italian": "it",
-    "portuguese": "pt",
-    "dutch": "nl",
-    "russian": "ru",
-    "chinese": "zh",
-    "japanese": "ja",
-    "korean": "ko",
-    "arabic": "ar",
-}
+_GDELT_LANG_TO_ISO = {name: code for code, name in LANGUAGE_NAMES.items()}
 
 
 def publisher_type(publisher: str | None) -> SourceType:

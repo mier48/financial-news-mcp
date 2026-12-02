@@ -19,6 +19,7 @@ from datetime import date, datetime
 from typing import Any
 
 from financial_news.infrastructure.cache import Cache
+from financial_news.infrastructure.errors import AppError, ErrorCode
 from financial_news.infrastructure.http import ProviderHttp
 from financial_news.models.common import SourceRef, sanitize_url
 from financial_news.models.domain import Filing
@@ -47,10 +48,11 @@ class SecEdgarProvider(NewsProvider):
         cached = await self._cache.get("edgar:tickers")
         if isinstance(cached, dict):
             return cached
-        response = await self._www.get(
+        data = await self._www.get_json(
             "/files/company_tickers.json", headers={"User-Agent": self._ua}
         )
-        data = response.json()
+        if not isinstance(data, dict):
+            raise AppError(ErrorCode.UPSTREAM_UNAVAILABLE, "SEC returned an invalid ticker map")
         out = {
             str(v["ticker"]).upper(): {"cik": int(v["cik_str"]), "title": v["title"]}
             for v in data.values()
@@ -58,10 +60,21 @@ class SecEdgarProvider(NewsProvider):
         await self._cache.set("edgar:tickers", out, self._cik_ttl)
         return out
 
-    async def resolve_ticker(self, symbol: str) -> tuple[int, str] | None:
-        mapping = await self._tickers_map()
-        hit = mapping.get(symbol.upper())
-        return (hit["cik"], hit["title"]) if hit else None
+    async def resolve_ticker(self, symbol: str) -> tuple[int, str, bool] | None:
+        symbol = symbol.strip().upper()
+        try:
+            mapping = await self._tickers_map()
+        except AppError as exc:
+            cached = await self._cache.get_stale("edgar:tickers")
+            if isinstance(cached, dict) and (hit := cached.get(symbol)):
+                return hit["cik"], hit["title"], True
+            raise AppError(
+                exc.code,
+                f"SEC ticker lookup failed. Use the issuer's numeric CIK instead. {exc.message}",
+                retryable=exc.retryable,
+            ) from exc
+        hit = mapping.get(symbol)
+        return (hit["cik"], hit["title"], False) if hit else None
 
     @staticmethod
     def _archives_url(cik: int, accession: str, primary_doc: str) -> str:
@@ -92,7 +105,8 @@ class SecEdgarProvider(NewsProvider):
         if earliest is None or earliest > start:
             for entry in data.get("filings", {}).get("files", []):
                 filing_from = date.fromisoformat(entry["filingFrom"])
-                if filing_from > end:
+                filing_to = entry.get("filingTo")
+                if filing_from > end or (filing_to and date.fromisoformat(filing_to) < start):
                     continue
                 resp = await self._data.get(
                     f"/submissions/{entry['name']}", headers={"User-Agent": self._ua}

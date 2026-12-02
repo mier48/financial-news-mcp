@@ -52,7 +52,7 @@ Desviaciones y decisiones de diseño respecto al spec §3 (+§1, §5).
     `SECTOR_KEYWORDS_APPROXIMATION`.
 15. **Finnhub company-news solo US**: MIC no-US → `coverage.unsupported`;
     se sigue consultando GDELT por nombre.
-16. **Sentimiento `lexicon-fin/1.0`**: léxico curado y versionado; score
+16. **Sentimiento `lexicon-fin/1.1`**: léxico curado y versionado; score
     `(pos-neg)/(pos+neg)` con ventana de negación 3; umbrales ±0.2;
     `confidence=null` (no calibrado); limitaciones explícitas.
 17. **`article_id` = `{provider}:{id estable | sha256(canonical_url)[:16]}`**;

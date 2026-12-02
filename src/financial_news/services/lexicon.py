@@ -1,4 +1,4 @@
-"""Curated finance lexicon for ``lexicon-fin/1.0`` — small, versioned, data only."""
+"""Curated finance lexicon for ``lexicon-fin/1.1`` — small, versioned, data only."""
 
 POSITIVE = {
     "beat",
@@ -111,6 +111,6 @@ NEGATIVE_THRESHOLD = -0.2
 
 LIMITATIONS = [
     "Headline/excerpt only; not calibrated (confidence=null)",
-    "Lexicon model does not capture sarcasm, context or causality",
+    "Word counts within clauses mentioning the target can still pick up other subjects",
     "Sentiment of a news item does not represent price impact",
 ]

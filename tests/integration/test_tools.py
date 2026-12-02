@@ -6,6 +6,8 @@ from __future__ import annotations
 import httpx
 import respx
 
+from financial_news.config import Settings
+from financial_news.server import build_server
 from tests.conftest import SessionClient, load_fixture, load_text
 
 FINNHUB = "https://finnhub.io"
@@ -72,6 +74,21 @@ async def test_get_latest(client: SessionClient, respx_router: respx.MockRouter)
     assert a1["untrusted_content"] is True
 
 
+async def test_latest_without_language_metadata_is_partial(
+    client: SessionClient, respx_router: respx.MockRouter
+) -> None:
+    _finnhub_news(respx_router)
+    r = await client.call_tool(
+        "news_get_latest", {"since": SINCE, "until": UNTIL, "languages": ["es"]}
+    )
+    env = r.structured_content
+    assert not r.is_error and env["status"] == "partial"
+    assert env["data"]["articles"] == []
+    assert {"LANGUAGE_NOT_VERIFIED", "LATEST_WINDOW_INCOMPLETE"} <= {
+        warning["code"] for warning in env["warnings"]
+    }
+
+
 async def test_get_latest_window_cap(client: SessionClient) -> None:
     r = await client.call_tool("news_get_latest", {"since": "2020-01-01T00:00:00Z"})
     assert r.is_error and r.structured_content["code"] == "INVALID_INPUT"
@@ -94,14 +111,44 @@ async def test_search_gdelt(client: SessionClient, respx_router: respx.MockRoute
 async def test_search_language_filter(
     client: SessionClient, respx_router: respx.MockRouter
 ) -> None:
-    _gdelt(respx_router)
+    fixture = load_fixture("gdelt_artlist.json")
+    fixture["articles"].append({**fixture["articles"][0], "language": None})
+    route = respx_router.get(f"{GDELT}/api/v2/doc/doc").mock(
+        return_value=httpx.Response(200, json=fixture)
+    )
     r = await client.call_tool(
         "news_search",
         {"query": "ecb", "start": START, "end": END, "languages": ["es"]},
     )
+    assert route.calls.last.request.url.params["query"] == "ecb sourcelang:spanish"
     assert not r.is_error
     arts = r.structured_content["data"]["articles"]
     assert {a["language"] for a in arts} == {"es"}
+
+
+async def test_search_caches_success_across_pages(
+    settings: Settings, respx_router: respx.MockRouter
+) -> None:
+    server, _ = build_server(settings.model_copy(update={"news_cache_enabled": True}))
+    client = SessionClient(server)
+    _gdelt(respx_router)
+    args = {
+        "query": "ecb",
+        "start": START,
+        "end": END,
+        "languages": ["en", "es"],
+        "limit": 1,
+    }
+    first = await client.call_tool("news_search", args)
+    cursor = first.structured_content["pagination"]["next_cursor"]
+    assert cursor
+    second = await client.call_tool("news_search", {**args, "cursor": cursor})
+    assert not second.is_error
+    assert second.structured_content["pagination"]["returned"] == 1
+    assert len(respx_router.calls) == 1
+    assert respx_router.calls.last.request.url.params["query"] == (
+        "ecb (sourcelang:english OR sourcelang:spanish)"
+    )
 
 
 async def test_search_partial_when_gdelt_fails(
@@ -114,6 +161,7 @@ async def test_search_partial_when_gdelt_fails(
     assert env["status"] == "partial"
     cov = env["data"]["coverage"]
     assert any(fp["provider"] == "gdelt" for fp in cov["providers_failed"])
+    assert len(respx_router.calls) == 1  # bounded upstream time even on failure
 
 
 async def test_company_news_merges(client: SessionClient, respx_router: respx.MockRouter) -> None:
@@ -232,6 +280,47 @@ async def test_filings_form_filter_and_ticker_resolution(
     assert any(w["code"] == "TICKER_RESOLVED" for w in r.structured_content["warnings"])
 
 
+async def test_filings_ticker_denied_suggests_cik(
+    client: SessionClient, respx_router: respx.MockRouter
+) -> None:
+    respx_router.get(f"{SEC_WWW}/files/company_tickers.json").mock(return_value=httpx.Response(403))
+    r = await client.call_tool(
+        "news_get_company_filings", {"issuer_id": "BA", "start": START, "end": END}
+    )
+    assert r.is_error and r.structured_content["code"] == "DATA_NOT_ENTITLED"
+    assert "numeric CIK" in r.structured_content["message"]
+
+
+async def test_filings_retains_known_ticker_when_sec_denies_refresh(
+    settings: Settings, respx_router: respx.MockRouter
+) -> None:
+    server, _ = build_server(
+        settings.model_copy(
+            update={
+                "news_cache_enabled": True,
+                "news_ttl_cik_map_seconds": -1,
+            }
+        )
+    )
+    client = SessionClient(server)
+    respx_router.get(f"{SEC_WWW}/files/company_tickers.json").mock(
+        side_effect=[
+            httpx.Response(200, json=load_fixture("edgar_tickers.json")),
+            httpx.Response(403),
+        ]
+    )
+    respx_router.get(f"{SEC_DATA}/submissions/CIK0000320193.json").mock(
+        return_value=httpx.Response(200, json=load_fixture("edgar_submissions.json"))
+    )
+    args = {"issuer_id": "AAPL", "start": START, "end": END}
+    first = await client.call_tool("news_get_company_filings", args)
+    assert not first.is_error
+    second = await client.call_tool("news_get_company_filings", args)
+    assert not second.is_error
+    assert second.structured_content["data"]["issuer_id"] == "0000320193"
+    assert "SEC_TICKER_MAP_STALE" in {w["code"] for w in second.structured_content["warnings"]}
+
+
 async def test_filings_unknown_ticker(
     client: SessionClient, respx_router: respx.MockRouter
 ) -> None:
@@ -271,13 +360,21 @@ async def test_geopolitical_news(client: SessionClient, respx_router: respx.Mock
     _gdelt(respx_router)
     r = await client.call_tool(
         "news_get_geopolitical_news",
-        {"topics": ["sanctions"], "countries": ["US"], "start": START, "end": END},
+        {"topics": ["sanctions", "trade"], "start": START, "end": END},
     )
     assert not r.is_error
-    arts = r.structured_content["data"]["articles"]
-    assert all(
-        "US" in a["countries"] or "UNITED STATES" in [c.upper() for c in a["countries"]]
-        for a in arts
+    query = respx_router.calls.last.request.url.params["query"]
+    assert '"export controls"' in query
+    assert query.count("(") == 1
+    clusters = r.structured_content["data"]["clusters"]
+    assert clusters
+    entry = await client.call_tool(
+        "news_get_event_cluster", {"cluster_id": clusters[0]["cluster_id"]}
+    )
+    assert not entry.is_error
+    assert (
+        entry.structured_content["data"]["independent_sources"]
+        == clusters[0]["independent_sources"]
     )
 
 
@@ -295,7 +392,8 @@ async def test_economic_calendar(client: SessionClient, respx_router: respx.Mock
     assert not r.is_error
     events = r.structured_content["data"]["events"]
     cpi = next(e for e in events if e["provider"] == "fred" and "Consumer" in e["indicator"])
-    assert cpi["status"] == "released"  # past date
+    assert cpi["status"] == "unknown" and cpi["released_at"] is None
+    assert all(e["indicator"] != "FOMC Press Release" for e in events)
     future = next(e for e in events if e["provider"] == "fred" and "2026-12-15" in e["event_id"])
     assert future["status"] == "scheduled"
     fin = next(e for e in events if e["provider"] == "finnhub")
@@ -391,7 +489,7 @@ async def test_macro_series_latest(client: SessionClient, respx_router: respx.Mo
     )
     r = await client.call_tool(
         "news_get_macro_series",
-        {"series_id": "CPIAUCSL", "start": "2026-09-01", "end": "2026-11-01"},
+        {"series_id": "CPIAUCSL", "start": "2020-01-01", "end": "2026-11-01"},
     )
     assert not r.is_error
     s = r.structured_content["data"]["series"]
@@ -462,7 +560,7 @@ async def test_news_sentiment_and_related_assets(
     )
     assert not rs.is_error
     d = rs.structured_content["data"]
-    assert d["methodology"]["version"] == "lexicon-fin/1.0"
+    assert d["methodology"]["version"] == "lexicon-fin/1.1"
     a0 = d["assessments"][0]
     assert a0["confidence"] is None and a0["limitations"]
     assert any(w["code"] == "ARTICLES_NOT_INDEXED" for w in rs.structured_content["warnings"])

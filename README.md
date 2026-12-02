@@ -79,7 +79,7 @@ process).
 | Tool | Description | Key inputs |
 |---|---|---|
 | `news_get_event_cluster` | Cluster with `sources_count` and `independent_sources`. | `cluster_id` |
-| `news_get_news_sentiment` | Local lexicon `lexicon-fin/1.0`, `confidence=null`. | `article_ids`, `target_entity` |
+| `news_get_news_sentiment` | Local lexicon `lexicon-fin/1.1`, `confidence=null`. | `article_ids`, `target_entity` |
 | `news_get_related_assets` | Explicit assets; `inferred: []` (no inference). | `article_id` XOR `cluster_id` |
 
 ## Architecture
@@ -100,7 +100,7 @@ flowchart LR
     P --> FR[FRED / ALFRED]
     P --> RSS[RSS ECB · Fed<br/>defusedxml]
     P --> HTTP[ProviderHttp<br/>allowlist · breaker · retries]
-    Svc --> Sen[sentiment lexicon-fin/1.0]
+    Svc --> Sen[sentiment lexicon-fin/1.1]
 ```
 
 Each adapter declares explicit capabilities; the service queries several of

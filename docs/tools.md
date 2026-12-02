@@ -18,6 +18,9 @@ Códigos de error: `INVALID_INPUT`, `NOT_FOUND`, `RATE_LIMITED`,
 
 - Params: `since` (datetime, oblig.), `until`, `topics[]`, `languages[]`, `limit`, `cursor`.
 - Finnhub `/news?category=general` + GDELT cuando `topics` no está vacío.
+- La ventana es un filtro sobre el feed reciente. La respuesta indica cobertura
+  parcial si el feed no alcanza el inicio pedido. Con `languages`, solo se
+  admiten artículos cuyo idioma está identificado.
 - Artículos sin `published_at` se excluyen (contados en
   `coverage.undated_excluded`); URLs no http(s) → descartados con warning
   `ARTICLE_DROPPED`.
@@ -79,7 +82,9 @@ Códigos de error: `INVALID_INPUT`, `NOT_FOUND`, `RATE_LIMITED`,
 
 ### news_get_economic_calendar
 
-- FRED `releases/dates` (US): `released` si fecha ≤ hoy, `scheduled` si futura.
+- FRED `releases/dates` (US): fecha programada, con estado `unknown`
+  si ya pasó. Se excluyen las entradas diarias de `FOMC Press Release`.
+  [Calendario oficial del FOMC](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm).
 - Finnhub `/calendar/economic` si hay clave y derecho (403 →
   `coverage.unsupported`, no error). `consensus` solo si el proveedor lo da.
 
@@ -100,6 +105,7 @@ Códigos de error: `INVALID_INPUT`, `NOT_FOUND`, `RATE_LIMITED`,
 - Sin vintage → `point_in_time=false` + warning `LATEST_REVISION`;
   con vintage → `point_in_time=true` + warning `POINT_IN_TIME`.
 
+- Se admite el histórico disponible en FRED/ALFRED para el rango solicitado.
 - `"."` de FRED → `value=null`, `missing_reason="missing"`.
 
 ## P2
@@ -107,7 +113,8 @@ Códigos de error: `INVALID_INPUT`, `NOT_FOUND`, `RATE_LIMITED`,
 ### news_get_news_sentiment
 
 - `article_ids[]` (máx. 50) + `target_entity`. Solo artículos del índice.
-- `lexicon-fin/1.0`: `score=(pos-neg)/(pos+neg)` en [-1,1] con ventana de
+- `lexicon-fin/1.1`: `score=(pos-neg)/(pos+neg)` en [-1,1] sobre las
+  cláusulas que mencionan la entidad, con ventana de
   negación de 3 palabras; umbrales documentados en `lexicon.py`.
   `confidence` siempre `null` (no calibrado). `not_mentioned` si la entidad
   no aparece. Warning `ARTICLES_NOT_INDEXED` para ids ajenos.

@@ -97,7 +97,7 @@ class SentimentAssessment(StrictModel):
     label: Literal["positive", "negative", "neutral", "not_mentioned"]
     confidence: None = None  # lexicon is not calibrated
     method: str = "lexicon"
-    model_version: str = "lexicon-fin/1.0"
+    model_version: str = "lexicon-fin/1.1"
     limitations: list[str] = Field(default_factory=list)
 
 

@@ -1,4 +1,4 @@
-"""Deterministic local lexicon sentiment (``lexicon-fin/1.0``).
+"""Deterministic local lexicon sentiment (``lexicon-fin/1.1``).
 
 score = (pos - neg) / (pos + neg) in [-1, 1]; a negation flips the polarity of
 the next ``NEGATION_WINDOW`` words. ``confidence`` is always null — the model
@@ -22,7 +22,9 @@ from financial_news.services.lexicon import (
     POSITIVE_THRESHOLD,
 )
 
+VERSION = "lexicon-fin/1.1"
 _TOKEN = re.compile(r"[a-z']+")
+_CLAUSE = re.compile(r"(?<=[.!?;])\s+|\s+[\u2013\u2014]\s+")
 
 
 def _score_text(text: str) -> tuple[int, int]:
@@ -44,19 +46,32 @@ def _score_text(text: str) -> tuple[int, int]:
 
 
 def assess(article: NewsArticle, target_entity: str) -> SentimentAssessment:
-    text = " ".join(p for p in (article.title, article.excerpt) if p)
-    mentioned = word_boundary(text, target_entity) or any(
-        word_boundary(e.name, target_entity) or word_boundary(text, e.name)
-        for e in article.entities
-    )
+    target_entity = target_entity.strip()
+    names = {target_entity}
+    for entity in article.entities:
+        if entity.association_method == "low_confidence":
+            continue
+        if word_boundary(entity.name, target_entity) or (
+            entity.symbol and entity.symbol.casefold() == target_entity.casefold()
+        ):
+            names.add(entity.name)
+    clauses = [
+        clause
+        for field in (article.title, article.excerpt or "")
+        for clause in _CLAUSE.split(field)
+        if any(word_boundary(clause, name) for name in names)
+    ]
     base: dict[str, Any] = {
         "article_id": article.article_id,
         "target_entity": target_entity,
         "limitations": LIMITATIONS,
+        "model_version": VERSION,
     }
-    if not mentioned:
+    if not clauses:
         return SentimentAssessment(score=None, label="not_mentioned", **base)
-    pos, neg = _score_text(text)
+    scores = [_score_text(clause) for clause in clauses]
+    pos = sum(positive for positive, _ in scores)
+    neg = sum(negative for _, negative in scores)
     if pos + neg == 0:
         return SentimentAssessment(score=0.0, label="neutral", **base)
     score = (pos - neg) / (pos + neg)

@@ -79,7 +79,7 @@ reinicia con el proceso).
 | Herramienta | Descripción | Entradas clave |
 |---|---|---|
 | `news_get_event_cluster` | Cluster con `sources_count` e `independent_sources`. | `cluster_id` |
-| `news_get_news_sentiment` | Léxico local `lexicon-fin/1.0`, `confidence=null`. | `article_ids`, `target_entity` |
+| `news_get_news_sentiment` | Léxico local `lexicon-fin/1.1`, `confidence=null`. | `article_ids`, `target_entity` |
 | `news_get_related_assets` | Activos explícitos; `inferred: []` (sin inferencia). | `article_id` XOR `cluster_id` |
 
 ## Arquitectura
@@ -100,7 +100,7 @@ flowchart LR
     P --> FR[FRED / ALFRED]
     P --> RSS[RSS ECB · Fed<br/>defusedxml]
     P --> HTTP[ProviderHttp<br/>allowlist · breaker · retries]
-    Svc --> Sen[sentiment lexicon-fin/1.0]
+    Svc --> Sen[sentiment lexicon-fin/1.1]
 ```
 
 Cada adaptador declara capacidades explícitas; el servicio consulta varios,

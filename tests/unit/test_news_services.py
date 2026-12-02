@@ -209,12 +209,15 @@ def test_sentiment_not_mentioned_and_neutral() -> None:
     assert r.limitations
 
 
-def test_sentiment_entity_mention_counts() -> None:
+def test_sentiment_requires_target_mention_and_ignores_other_clauses() -> None:
     a = _article(
-        title="Shares rally",
-        entities=[NewsEntity(name="Acme Corp", association_method="explicit_mention")],
+        title="Howmet shares rally; Boeing signs contract",
+        excerpt="Joby shares fall",
+        entities=[NewsEntity(name="Boeing", association_method="provider_tagged")],
     )
-    assert assess(a, "acme corp").label != "not_mentioned"
+    assert assess(a, "Boeing").label == "neutral"
+    assert assess(a, "Howmet").label == "positive"
+    assert assess(a, "Airbus").label == "not_mentioned"
 
 
 # ------------------------------------------------------------------ index

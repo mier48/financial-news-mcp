@@ -27,7 +27,20 @@ class ArticleIndex:
         now = time.time() if now is None else now
         existing = self._articles.get(article.article_id)
         if existing is not None:
-            article = article.model_copy(update={"first_seen_at": existing[1].first_seen_at})
+            previously_indexed = existing[1]
+            if previously_indexed.cluster_id != article.cluster_id:
+                self._drop(article.article_id)
+            # A broad feed can omit associations already supplied by company news.
+            entities = list(article.entities)
+            known = {entity.instrument_id or entity.symbol or entity.name for entity in entities}
+            entities.extend(
+                entity
+                for entity in previously_indexed.entities
+                if (entity.instrument_id or entity.symbol or entity.name) not in known
+            )
+            article = article.model_copy(
+                update={"first_seen_at": previously_indexed.first_seen_at, "entities": entities}
+            )
         elif article.first_seen_at is None:
             article = article.model_copy(update={"first_seen_at": datetime.now(UTC)})
         self._articles[article.article_id] = (now, article)
@@ -61,8 +74,11 @@ class ArticleIndex:
 
     def _drop(self, article_id: str) -> None:
         entry = self._articles.pop(article_id, None)
-        if entry and entry[1].cluster_id in self._clusters:
-            self._clusters[entry[1].cluster_id].discard(article_id)  # type: ignore[index]
+        cluster_id = entry[1].cluster_id if entry else None
+        if cluster_id and cluster_id in self._clusters:
+            self._clusters[cluster_id].discard(article_id)
+            if not self._clusters[cluster_id]:
+                del self._clusters[cluster_id]
 
     def _evict(self, now: float) -> None:
         for aid in [a for a, (ts, _) in self._articles.items() if self._expired(ts, now)]:

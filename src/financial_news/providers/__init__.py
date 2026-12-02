@@ -18,14 +18,16 @@ def build_providers(settings: Settings, cache: Cache) -> tuple[dict[str, Any], l
     """Construct configured adapters and their HTTP clients (for shutdown)."""
     clients: list[ProviderHttp] = []
 
-    def client(host: str, rpm: int, name: str) -> ProviderHttp:
+    def client(
+        host: str, rpm: int, name: str, *, max_retries: int = settings.news_provider_max_retries
+    ) -> ProviderHttp:
         c = ProviderHttp(
             name,
             ProviderLimits(
                 host=host,
                 requests_per_minute=rpm,
                 timeout_seconds=settings.news_request_timeout_seconds,
-                max_retries=settings.news_provider_max_retries,
+                max_retries=max_retries,
                 breaker_failures=settings.news_circuit_breaker_failures,
                 breaker_cooldown_seconds=settings.news_circuit_breaker_cooldown_seconds,
                 max_response_bytes=settings.news_max_response_bytes,
@@ -42,7 +44,14 @@ def build_providers(settings: Settings, cache: Cache) -> tuple[dict[str, Any], l
         )
     if settings.news_gdelt_enabled:
         providers["gdelt"] = GdeltProvider(
-            client("api.gdeltproject.org", settings.news_gdelt_rate_limit_per_minute, "gdelt")
+            client(
+                "api.gdeltproject.org",
+                settings.news_gdelt_rate_limit_per_minute,
+                "gdelt",
+                max_retries=0,
+            ),
+            cache,
+            settings.news_ttl_article_seconds,
         )
     providers["sec_edgar"] = SecEdgarProvider(
         client("www.sec.gov", settings.news_sec_rate_limit_per_minute, "sec_edgar"),

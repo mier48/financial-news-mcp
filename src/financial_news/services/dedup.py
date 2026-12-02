@@ -84,5 +84,5 @@ def cluster_stats(members: list[NewsArticle]) -> tuple[int, int]:
         for m in members
         if m.syndication is None or m.syndication.independent
     }
-    # syndicated copies still add diversity of outlet but not corroboration
-    return len(publishers), len(independent) or len(publishers)
+    # Syndicated publishers add outlets, but do not independently corroborate a story.
+    return len(publishers), len(independent)

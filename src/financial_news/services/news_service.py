@@ -41,14 +41,14 @@ from financial_news.services import normalizer
 from financial_news.services.dedup import assign_clusters, cluster_stats
 from financial_news.services.entities import is_likely_homonym, resolve_entity
 from financial_news.services.index import ArticleIndex
-from financial_news.services.sentiment import assess
+from financial_news.services.sentiment import VERSION, assess
 
 T = TypeVar("T")
 
 # GDELT query building blocks (documented approximations, decisions.md)
 SECTOR_QUERIES: dict[str, str] = {
     "technology": "(technology OR software OR semiconductor OR cloud)",
-    "communication_services": "(media OR telecom OR streaming OR social media)",
+    "communication_services": '(media OR telecom OR streaming OR "social media")',
     "consumer_discretionary": "(retail OR consumer OR automotive OR travel)",
     "consumer_staples": "(food OR beverage OR household OR supermarket)",
     "energy": "(oil OR gas OR energy OR petroleum OR OPEC)",
@@ -56,17 +56,20 @@ SECTOR_QUERIES: dict[str, str] = {
     "health_care": "(health OR pharma OR biotech OR vaccine OR hospital)",
     "industrials": "(industrial OR manufacturing OR aerospace OR defense)",
     "materials": "(mining OR metals OR chemicals OR steel)",
-    "real_estate": "(real estate OR property OR housing OR REIT)",
-    "utilities": "(utilities OR electricity OR power grid OR water utility)",
+    "real_estate": '("real estate" OR property OR housing OR REIT)',
+    "utilities": '(utilities OR electricity OR "power grid" OR "water utility")',
 }
 
 GEO_QUERIES: dict[str, str] = {
     "conflict": "(war OR conflict OR military OR attack OR ceasefire)",
-    "sanctions": "(sanctions OR embargo OR export control)",
+    "sanctions": (
+        '("economic sanctions" OR "trade sanctions" OR "imposed sanctions" '
+        'OR "arms embargo" OR "export controls")'
+    ),
     "elections": "(election OR elections OR referendum OR vote)",
-    "trade": "(trade OR tariff OR tariffs OR WTO OR trade war)",
-    "central_banks": "(central bank OR interest rate OR monetary policy)",
-    "energy_security": "(energy crisis OR pipeline OR gas supply OR OPEC)",
+    "trade": '(trade OR tariff OR tariffs OR WTO OR "trade war")',
+    "central_banks": '("central bank" OR "interest rate" OR "monetary policy")',
+    "energy_security": '("energy crisis" OR pipeline OR "gas supply" OR OPEC)',
 }
 
 # Finnhub company-news supports US symbols only (documented limitation)
@@ -74,6 +77,7 @@ _US_MICS = {"XNAS", "XNYS", "XASE", "ARCX", "XARC", "BATS", "XNASD"}
 SERIES_ID_RE = re.compile(r"^[A-Za-z0-9_]{1,32}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 CIK_RE = re.compile(r"^\d{1,10}$")
+FRED_FOMC_PRESS_RELEASE_ID = 101
 
 
 class NewsService:
@@ -103,10 +107,10 @@ class NewsService:
     def _warn(self, code: str, message: str) -> WarningItem:
         return WarningItem(code=code, message=message)
 
-    def _check_range(self, start: date, end: date, max_days: int) -> None:
+    def _check_range(self, start: date, end: date, max_days: int | None = None) -> None:
         if end < start:
             raise AppError(ErrorCode.INVALID_INPUT, "end must be >= start")
-        if (end - start).days > max_days:
+        if max_days is not None and (end - start).days > max_days:
             raise AppError(
                 ErrorCode.INVALID_INPUT,
                 f"Range exceeds the {max_days}-day limit; narrow the window",
@@ -170,10 +174,12 @@ class NewsService:
         sources: list[SourceRef],
         warnings: list[WarningItem],
         pagination: Pagination | None = None,
+        *,
+        incomplete: bool = False,
     ) -> ToolResponse[Any]:
         coverage.as_of = datetime.now(UTC)
         return ToolResponse(
-            status="partial" if coverage.providers_failed else "ok",
+            status="partial" if coverage.providers_failed or incomplete else "ok",
             data=data,
             sources=sources,
             warnings=warnings,
@@ -222,12 +228,15 @@ class NewsService:
         else:
             coverage.unsupported.append("finnhub: FINNHUB_API_KEY not configured")
         if topics and self._gdelt is not None:
-            query = " OR ".join(f"({t})" for t in topics)
+            terms = [f'"{topic}"' for topic in topics]
+            query = terms[0] if len(terms) == 1 else f"({' OR '.join(terms)})"
             gd = self._gdelt
             gdelt = await self._try(
                 coverage,
                 "gdelt",
-                lambda: gd.search(query, since, until or datetime.now(UTC), sort="datedesc"),
+                lambda: gd.search(
+                    query, since, until or datetime.now(UTC), languages=languages, sort="datedesc"
+                ),
                 sources,
             )
             for item in gdelt or []:
@@ -241,6 +250,8 @@ class NewsService:
 
         articles: list[NewsArticle] = []
         undated = 0
+        unknown_language = 0
+        oldest: datetime | None = None
         for item in raw:
             if "__gdelt__" in item:
                 a = item["article"]
@@ -256,11 +267,30 @@ class NewsService:
             if a.published_at is None:
                 undated += 1  # never presented as "latest"
                 continue
+            oldest = min(oldest, a.published_at) if oldest else a.published_at
             if not (since <= a.published_at <= (until or datetime.now(UTC))):
                 continue
-            if languages and a.language and a.language not in languages:
+            if languages and a.language not in languages:
+                unknown_language += int(a.language is None)
                 continue
             articles.append(a)
+        if unknown_language:
+            warnings.append(
+                self._warn(
+                    "LANGUAGE_NOT_VERIFIED",
+                    f"{unknown_language} articles excluded because their language is unknown. "
+                    "Use news_search for source-language searches.",
+                )
+            )
+        historical_gap = oldest is None or oldest > since
+        if historical_gap:
+            warnings.append(
+                self._warn(
+                    "LATEST_WINDOW_INCOMPLETE",
+                    "The latest news feed does not establish coverage for the full window. "
+                    "Use news_search or news_get_company_news for dated searches.",
+                )
+            )
         coverage.undated_excluded = undated
         articles = self._index_articles(assign_clusters(self._sort(articles)))
         page, pagination = self._page(articles, offset, limit, fp)
@@ -270,6 +300,7 @@ class NewsService:
             sources,
             warnings,
             pagination,
+            incomplete=bool(unknown_language or historical_gap),
         )
 
     async def search(
@@ -313,7 +344,7 @@ class NewsService:
                     datetime.combine(start, datetime.min.time(), tzinfo=UTC),
                     datetime.combine(end + timedelta(days=1), datetime.min.time(), tzinfo=UTC),
                     max_records=self._s.news_max_results,
-                    sourcelang=languages[0] if languages else None,
+                    languages=languages,
                     sort="datedesc" if sort == "date" else "hybridrel",
                 ),
                 sources,
@@ -329,10 +360,11 @@ class NewsService:
                     continue
                 if source_types and a.source_type not in source_types:
                     continue
-                if languages and a.language and a.language not in languages:
+                if languages and a.language not in languages:
                     continue
                 articles.append(a)
-        articles = self._index_articles(assign_clusters(self._sort(articles)))
+        # Preserve provider relevance; for date sort GDELT only supplies indexing time.
+        articles = self._index_articles(assign_clusters(articles))
         page, pagination = self._page(articles, offset, limit, fp)
         return self._envelope(
             {"articles": page, "coverage": coverage},
@@ -503,7 +535,14 @@ class NewsService:
                     f"'{issuer_id}' is not a CIK and could not be resolved to a "
                     "ticker via company_tickers.json",
                 )
-            cik, title = resolved
+            cik, title, stale = resolved
+            if stale:
+                warnings.append(
+                    self._warn(
+                        "SEC_TICKER_MAP_STALE",
+                        "Ticker resolved from a cached SEC map after a refresh failed",
+                    )
+                )
             warnings.append(
                 self._warn(
                     "TICKER_RESOLVED",
@@ -581,8 +620,8 @@ class NewsService:
                     ErrorCode.INVALID_INPUT,
                     f"Unknown topic '{t}'; allowed: {sorted(GEO_QUERIES)}",
                 )
-            parts.append(q)
-        query = " OR ".join(parts) if parts else "(geopolitics OR sanctions OR election)"
+            parts.append(q[1:-1])
+        query = f"({' OR '.join(parts)})" if parts else "(geopolitics OR sanctions OR election)"
         return await self._gdelt_query(
             query,
             start,
@@ -657,21 +696,17 @@ class NewsService:
                     continue
                 articles.append(a)
         articles = self._index_articles(assign_clusters(self._sort(articles)))
-        clusters: dict[str, dict[str, Any]] = {
-            a.cluster_id: {
-                "cluster_id": a.cluster_id,
-                "size": 0,
-                "independent_sources": 0,
-            }
-            for a in articles
-            if a.cluster_id
-        }
-        for a in articles:
-            if a.cluster_id:
-                clusters[a.cluster_id]["size"] = clusters[a.cluster_id]["size"] + 1  # type: ignore[index]
+        cluster_ids = dict.fromkeys(a.cluster_id for a in articles if a.cluster_id)
+        clusters = []
+        for cluster_id in cluster_ids:
+            members = self._index.cluster(cluster_id)
+            _, independent = cluster_stats(members)
+            clusters.append(
+                {"cluster_id": cluster_id, "size": len(members), "independent_sources": independent}
+            )
         page, pagination = self._page(articles, offset, limit, fp)
         return self._envelope(
-            {"articles": page, "clusters": list(clusters.values()), "coverage": coverage},
+            {"articles": page, "clusters": clusters, "coverage": coverage},
             coverage,
             sources,
             warnings,
@@ -703,6 +738,10 @@ class NewsService:
         events: list[EconomicEvent] = []
         if wanted is None or "US" in wanted:
             if self._fred is not None:
+                coverage.unsupported.append(
+                    "fred: FOMC press release dates are excluded because this series lists daily "
+                    "data dates. See https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+                )
                 fred = self._fred
                 rows = await self._try(
                     coverage,
@@ -711,21 +750,19 @@ class NewsService:
                     sources,
                 )
                 for r in rows or []:
+                    if int(r["release_id"]) == FRED_FOMC_PRESS_RELEASE_ID:
+                        continue
                     d = date.fromisoformat(r["date"])
+                    scheduled_at = datetime.combine(d, datetime.min.time(), tzinfo=UTC)
                     events.append(
                         EconomicEvent(
                             event_id=f"fred:release:{r['release_id']}:{r['date']}",
                             country="US",
                             indicator=r.get("release_name", ""),
-                            scheduled_at=datetime.combine(d, datetime.min.time(), tzinfo=UTC),
-                            released_at=(
-                                datetime.combine(d, datetime.min.time(), tzinfo=UTC)
-                                if d <= today
-                                else None
-                            ),
-                            status="released" if d <= today else "scheduled",
+                            scheduled_at=scheduled_at,
+                            status="unknown" if d <= today else "scheduled",
                             provider="fred",
-                            source_url="https://fred.stlouisfed.org/releases",
+                            source_url=f"https://fred.stlouisfed.org/release?rid={r['release_id']}",
                         )
                     )
             else:
@@ -849,7 +886,7 @@ class NewsService:
                 ErrorCode.INVALID_INPUT,
                 f"Invalid series_id '{series_id}' (expected [A-Za-z0-9_]{{1,32}})",
             )
-        self._check_range(start, end, self._s.news_filings_lookback_days)
+        self._check_range(start, end)
         if vintage_date is not None and not DATE_RE.fullmatch(vintage_date):
             raise AppError(ErrorCode.INVALID_INPUT, "vintage_date must be YYYY-MM-DD")
         if self._fred is None:
@@ -925,9 +962,9 @@ class NewsService:
             {
                 "assessments": out,
                 "methodology": {
-                    "version": "lexicon-fin/1.0",
+                    "version": VERSION,
                     "assumptions": [
-                        "score=(pos-neg)/(pos+neg) over headline+excerpt",
+                        "score=(pos-neg)/(pos+neg) over clauses mentioning the target",
                         "negation window=3 words",
                         "confidence=null (not calibrated)",
                     ],
@@ -959,6 +996,8 @@ class NewsService:
         seen: set[str] = set()
         for a in articles:
             for e in a.entities:
+                if e.association_method == "low_confidence":
+                    continue
                 key = e.instrument_id or e.symbol or e.name
                 if key in seen:
                     continue

@@ -30,14 +30,18 @@ límite interno 540 req/min).
 
 `source_url` del filing = Archives del documento primario
 (`https://www.sec.gov/Archives/edgar/data/{cik}/{accession-sin-guiones}/{primaryDoc}`);
-`available_at` = `acceptanceDateTime`.
+`available_at` = `acceptanceDateTime`. Si falla la descarga del mapa, el MCP
+puede usar una copia reciente de la caché para un ticker conocido. Los CIK
+numéricos se consultan directamente en `data.sec.gov`.
 
 ## GDELT DOC 2.0 — <https://blog.gdeltproject.org/gdelt-doc-2-0-api-debuts/>
 
 `GET https://api.gdeltproject.org/api/v2/doc/doc` con `mode=artlist`,
 `format=json`, `startdatetime`/`enddatetime` (yyyyMMddHHmmss UTC),
-`maxrecords` ≤ 250, `sourcelang`, `sourcecountry`, `theme`,
-`sort` (DateDesc | HybridRel).
+`maxrecords` ≤ 250 y `sort` (DateDesc | HybridRel).
+`sourcelang`, `sourcecountry` y `theme` van dentro de `query`. Se limita
+a un intento por consulta. Con `NEWS_CACHE_ENABLED=true`, los resultados
+se reutilizan durante `NEWS_TTL_ARTICLE_SECONDS`.
 
 Semántica: `seendate` es **tiempo de indexación de GDELT**, no de
 publicación → los artículos llevan `published_at=null` y `first_seen_at` con

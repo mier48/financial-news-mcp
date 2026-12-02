@@ -46,7 +46,9 @@ def register_tools(server: MCPServer[None], service: NewsService, limiter: RateL
         name="news_get_latest",
         description=(
             "Recent articles from Finnhub general news (+GDELT when topics are "
-            "given). Window capped by NEWS_LOOKBACK_DAYS (default 30d). Articles "
+            "given). This is a recent feed with no archive guarantee. A language filter "
+            "requires a known language. Window capped by NEWS_LOOKBACK_DAYS (default 30d). "
+            "Articles "
             "without a known published_at are excluded (reported in "
             "coverage.undated_excluded). limit default 50, max NEWS_MAX_RESULTS; "
             "cursor pagination. Sorted by published_at desc, article_id."
@@ -250,7 +252,7 @@ def register_tools(server: MCPServer[None], service: NewsService, limiter: RateL
         name="news_get_economic_calendar",
         description=(
             "Economic release calendar: FRED releases/dates (US only; scheduled "
-            "vs released by date) merged with Finnhub /calendar/economic when "
+            "dates, FOMC placeholders excluded) merged with Finnhub /calendar/economic when "
             "entitled (actual/previous/estimate as given — consensus only if "
             "the provider supplies it; 403 recorded in coverage.unsupported). "
             "Status: scheduled|released|revised|cancelled|unknown. "
@@ -350,8 +352,8 @@ def register_tools(server: MCPServer[None], service: NewsService, limiter: RateL
     @server.tool(
         name="news_get_news_sentiment",
         description=(
-            "Deterministic local lexicon sentiment (lexicon-fin/1.0) over "
-            "headline+excerpt for articles already in the in-process index. "
+            "Local lexicon sentiment (lexicon-fin/1.1) over clauses mentioning the target "
+            "in the headline or excerpt of an indexed article. "
             "target_entity must be mentioned, else label=not_mentioned and "
             "score=null. confidence is null — not calibrated. Sentiment is "
             "not price impact."

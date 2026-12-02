@@ -72,7 +72,7 @@ async def test_success_envelope_strict_json(
     respx_router.get("https://finnhub.io/api/v1/news").mock(
         return_value=httpx.Response(200, json=load_fixture("finnhub_news.json"))
     )
-    r = await client.call_tool("news_get_latest", {"since": "2026-11-20T00:00:00Z"})
+    r = await client.call_tool("news_get_latest", {"since": "2026-11-25T12:00:00Z"})
     assert not r.is_error
     env = r.structured_content
     assert env["schema_version"] == "1.0"
